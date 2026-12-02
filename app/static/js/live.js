@@ -47,9 +47,12 @@ class LiveStreamAdapter {
     this.clearConnectTimeout();
     this.onStatusChange("connecting", "Menghubungkan ke stream ESP32-CAM...");
 
-    // Tambahkan cache-buster agar browser membuka koneksi MJPEG baru
-    const separator = this.currentUrl.includes("?") ? "&" : "?";
-    this.imgEl.src = `${this.currentUrl}${separator}_t=${Date.now()}`;
+    // Kosongkan src sebentar lalu set URL asli tanpa query string tambahan
+    // agar kompatibel dengan firmware ESP32-CAM yang mencocokkan path "/stream" secara persis
+    this.imgEl.removeAttribute("src");
+    setTimeout(() => {
+      this.imgEl.src = this.currentUrl;
+    }, 100);
 
     this.connectTimeoutId = setTimeout(() => {
       if (!this.imgEl.complete || this.imgEl.naturalWidth === 0) {
