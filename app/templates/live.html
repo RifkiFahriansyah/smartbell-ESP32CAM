@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card" style="margin-bottom: 20px;">
+  <div class="card-header">
+    <h2 class="card-title">
+      <i data-lucide="video"></i>
+      <span>Live Streaming ESP32-CAM (MJPEG)</span>
+    </h2>
+    <div id="camera-status-badge" class="status-pill">
+      <span class="status-dot"></span>
+      <span id="camera-status-text">Menghubungkan...</span>
+    </div>
+  </div>
+
+  <div class="card-body">
+    <div id="live-stream-container" class="media-frame" style="max-height: 540px;">
+      <img id="live-stream-img" alt="Live Streaming ESP32-CAM">
+      <div id="live-stream-overlay" class="media-overlay-msg">
+        <i data-lucide="wifi-off"></i>
+        <div id="live-stream-overlay-msg">Menghubungkan ke stream ESP32-CAM...</div>
+      </div>
+    </div>
+
+    <div class="media-meta" style="margin-top: 16px;">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button id="btn-reconnect-stream" type="button" class="btn btn-primary">
+          <i data-lucide="refresh-cw"></i>
+          <span>Reconnect</span>
+        </button>
+        <button id="btn-fullscreen-stream" type="button" class="btn btn-secondary">
+          <i data-lucide="maximize"></i>
+          <span>Fullscreen</span>
+        </button>
+      </div>
+      <div class="form-help">
+        Mode saat ini: Jaringan Lokal (LAN MJPEG) • Resolusi QVGA 320×240
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">
+      <i data-lucide="sliders-horizontal"></i>
+      <span>Konfigurasi URL Kamera</span>
+    </h2>
+  </div>
+  <div class="card-body">
+    <div class="form-group">
+      <label class="form-label" for="live-url-input">URL Live Streaming MJPEG</label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <input
+          id="live-url-input"
+          type="url"
+          class="form-control"
+          style="flex:1;min-width:240px;"
+          value="{{ device.stream_url if device else '' }}"
+          placeholder="http://192.168.1.50:81/stream"
+        >
+        <button
+          id="btn-save-stream-url"
+          type="button"
+          class="btn btn-primary"
+          data-device-name="{{ device.name if device else 'Smartbell' }}"
+          data-device-id="{{ device.device_id if device else 'smartbell-001' }}"
+        >
+          <i data-lucide="save"></i>
+          <span>Simpan &amp; Terapkan</span>
+        </button>
+      </div>
+      <span class="form-help">Pastikan komputer/smartphone terhubung ke jaringan Wi-Fi yang sama dengan ESP32-CAM.</span>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/live.js') }}"></script>
+{% endblock %}

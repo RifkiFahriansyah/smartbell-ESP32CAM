@@ -1,0 +1,25 @@
+services:
+  web:
+    build: .
+    container_name: smartbell-web
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    env_file:
+      - .env
+    volumes:
+      - ./instance:/app/instance
+      - ./storage:/app/storage
+
+  scheduler:
+    build: .
+    container_name: smartbell-scheduler
+    restart: unless-stopped
+    command: ["python", "scheduler.py"]
+    env_file:
+      - .env
+    volumes:
+      - ./instance:/app/instance
+      - ./storage:/app/storage
+    depends_on:
+      - web

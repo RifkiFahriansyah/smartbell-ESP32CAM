@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card" style="margin-bottom: 20px;">
+  <div class="card-body">
+    <form class="toolbar" method="GET" action="{{ url_for('dashboard.history') }}">
+      <div class="toolbar-filters">
+        <div class="form-group">
+          <label class="form-label" for="filter-date">Filter Tanggal (WIB)</label>
+          <input id="filter-date" name="date" type="date" class="form-control" value="{{ filters.date }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="filter-sort">Urutkan</label>
+          <select id="filter-sort" name="sort" class="form-control">
+            <option value="newest" {{ 'selected' if filters.sort == 'newest' else '' }}>Terbaru</option>
+            <option value="oldest" {{ 'selected' if filters.sort == 'oldest' else '' }}>Terlama</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary">
+          <i data-lucide="filter"></i>
+          <span>Terapkan</span>
+        </button>
+        {% if filters.date or filters.sort != 'newest' %}
+        <a href="{{ url_for('dashboard.history') }}" class="btn btn-secondary">
+          <i data-lucide="x"></i>
+          <span>Reset</span>
+        </a>
+        {% endif %}
+      </div>
+
+      <div class="form-help">
+        Menampilkan {{ photos | length }} dari {{ pagination.total_items }} foto
+      </div>
+    </form>
+
+    {% if filter_error %}
+    <div class="alert alert-danger">{{ filter_error }}</div>
+    {% endif %}
+
+    <div id="history-gallery" class="gallery-grid">
+      {% if photos %}
+        {% for photo in photos %}
+        <div class="photo-card">
+          <div
+            class="photo-thumb"
+            data-action="preview"
+            data-image-url="{{ photo.image_url }}"
+            data-download-url="{{ photo.download_url }}"
+            data-caption="{{ photo.captured_at_wib }} • {{ photo.device_id }} ({{ photo.file_size_formatted }})"
+          >
+            <img src="{{ photo.image_url }}" alt="Pengunjung {{ photo.captured_at_wib }}" loading="lazy">
+          </div>
+          <div class="photo-card-body">
+            <div>
+              <div class="photo-meta-title">{{ photo.captured_at_wib }}</div>
+              <div class="photo-meta-sub">{{ photo.filename }} • {{ photo.file_size_formatted }}</div>
+            </div>
+            <div class="photo-actions">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-action="preview"
+                data-image-url="{{ photo.image_url }}"
+                data-download-url="{{ photo.download_url }}"
+                data-caption="{{ photo.captured_at_wib }} • {{ photo.device_id }} ({{ photo.file_size_formatted }})"
+              >
+                <i data-lucide="eye"></i>
+                <span>Preview</span>
+              </button>
+              <a href="{{ photo.download_url }}" class="btn btn-secondary btn-sm">
+                <i data-lucide="download"></i>
+                <span>Unduh</span>
+              </a>
+              <button
+                type="button"
+                class="btn btn-danger btn-sm"
+                data-action="delete"
+                data-photo-id="{{ photo.id }}"
+                data-label="{{ photo.filename }} ({{ photo.captured_at_wib }})"
+              >
+                <i data-lucide="trash-2"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <i data-lucide="images"></i>
+          <div>Belum ada foto pengunjung yang sesuai dengan filter.</div>
+        </div>
+      {% endif %}
+    </div>
+
+    {% if pagination.total_pages > 1 %}
+    <nav class="pagination" aria-label="Navigasi halaman">
+      {% if pagination.has_prev %}
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.history', page=pagination.page - 1, date=filters.date, sort=filters.sort) }}">
+        <i data-lucide="chevron-left"></i>
+        <span>Sebelumnya</span>
+      </a>
+      {% else %}
+      <button type="button" class="btn btn-secondary btn-sm" disabled>
+        <i data-lucide="chevron-left"></i>
+        <span>Sebelumnya</span>
+      </button>
+      {% endif %}
+
+      <span class="form-help">Halaman {{ pagination.page }} dari {{ pagination.total_pages }}</span>
+
+      {% if pagination.has_next %}
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.history', page=pagination.page + 1, date=filters.date, sort=filters.sort) }}">
+        <span>Berikutnya</span>
+        <i data-lucide="chevron-right"></i>
+      </a>
+      {% else %}
+      <button type="button" class="btn btn-secondary btn-sm" disabled>
+        <span>Berikutnya</span>
+        <i data-lucide="chevron-right"></i>
+      </button>
+      {% endif %}
+    </nav>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Modal Preview Foto -->
+<div id="preview-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 class="card-title">Preview Foto Pengunjung</h3>
+      <button id="btn-close-preview" type="button" class="icon-btn" aria-label="Tutup">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+    <div class="modal-body">
+      <img id="preview-modal-img" class="modal-preview-img" alt="Preview foto pengunjung">
+      <p id="preview-modal-caption" class="form-help" style="margin-top: 10px;"></p>
+    </div>
+    <div class="modal-footer">
+      <a id="preview-modal-download" href="#" class="btn btn-primary">
+        <i data-lucide="download"></i>
+        <span>Download Foto</span>
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Konfirmasi Hapus -->
+<div id="delete-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-header">
+      <h3 class="card-title">Hapus Foto?</h3>
+    </div>
+    <div class="modal-body">
+      <p style="margin-bottom: 8px;">Apakah Anda yakin ingin menghapus foto berikut secara permanen?</p>
+      <p id="delete-modal-filename" class="form-help" style="font-weight: 600;"></p>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-cancel-delete" type="button" class="btn btn-secondary">Batal</button>
+      <button id="btn-confirm-delete" type="button" class="btn btn-danger">Hapus Permanen</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/history.js') }}"></script>
+{% endblock %}

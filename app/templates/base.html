@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{{ page_title or "Smartbell" }} — Smartbell IoT Monitoring</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-icon">
+          <i data-lucide="bell-ring"></i>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">Smartbell IoT</span>
+          <span class="brand-subtitle">Visitor Security</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="{{ url_for('dashboard.index') }}" class="nav-item {{ 'active' if active_page == 'dashboard' else '' }}">
+          <i data-lucide="layout-dashboard"></i>
+          <span>Dashboard</span>
+        </a>
+        <a href="{{ url_for('dashboard.live_camera') }}" class="nav-item {{ 'active' if active_page == 'live' else '' }}">
+          <i data-lucide="video"></i>
+          <span>Live Camera</span>
+        </a>
+        <a href="{{ url_for('dashboard.history') }}" class="nav-item {{ 'active' if active_page == 'history' else '' }}">
+          <i data-lucide="images"></i>
+          <span>Riwayat Pengunjung</span>
+        </a>
+        <a href="{{ url_for('dashboard.storage') }}" class="nav-item {{ 'active' if active_page == 'storage' else '' }}">
+          <i data-lucide="hard-drive"></i>
+          <span>Storage Management</span>
+        </a>
+        <a href="{{ url_for('dashboard.settings') }}" class="nav-item {{ 'active' if active_page == 'settings' else '' }}">
+          <i data-lucide="settings"></i>
+          <span>Pengaturan Perangkat</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <form action="{{ url_for('auth.logout') }}" method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="nav-item logout-btn">
+            <i data-lucide="log-out"></i>
+            <span>Logout</span>
+          </button>
+        </form>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+      <header class="top-header">
+        <div class="header-left">
+          <button id="mobile-menu-btn" class="mobile-menu-btn" type="button" aria-label="Buka menu">
+            <i data-lucide="menu"></i>
+          </button>
+          <h1 class="page-title">{{ page_title }}</h1>
+        </div>
+
+        <div class="header-right">
+          {% if device is defined and device %}
+          <div id="header-device-status" class="status-pill {{ 'online' if device.is_online else 'offline' }}">
+            <span class="status-dot"></span>
+            <span id="header-device-status-text">{{ 'ESP32-CAM Online' if device.is_online else 'ESP32-CAM Offline' }}</span>
+          </div>
+          {% else %}
+          <div id="header-device-status" class="status-pill">
+            <span class="status-dot"></span>
+            <span id="header-device-status-text">Memeriksa...</span>
+          </div>
+          {% endif %}
+
+          <button id="theme-toggle-btn" class="icon-btn" type="button" title="Ganti Tema Terang / Gelap" aria-label="Ganti Tema">
+            <i id="theme-toggle-icon" data-lucide="moon"></i>
+          </button>
+
+          <div class="admin-badge">
+            <i data-lucide="shield-check" style="width:16px;height:16px;"></i>
+            <span>{{ current_admin or 'Admin' }}</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="content-area">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

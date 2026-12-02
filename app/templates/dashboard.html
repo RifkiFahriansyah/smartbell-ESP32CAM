@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<!-- Ringkasan Statistik -->
+<section class="stats-grid">
+  <div class="card stat-card">
+    <div>
+      <div class="stat-label">Total Foto Tersimpan</div>
+      <div id="stat-total-photos" class="stat-value">{{ stats.total_photos }}</div>
+      <div class="stat-sub">Arsip foto pengunjung</div>
+    </div>
+    <div class="stat-icon">
+      <i data-lucide="images"></i>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div>
+      <div class="stat-label">Pengunjung Hari Ini</div>
+      <div id="stat-today-visitors" class="stat-value">{{ stats.today_visitors }}</div>
+      <div class="stat-sub">Hari ini (WIB)</div>
+    </div>
+    <div class="stat-icon success">
+      <i data-lucide="users"></i>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div>
+      <div class="stat-label">Bel Terakhir Ditekan</div>
+      <div id="stat-last-bell" class="stat-value small-text">{{ stats.last_bell_time_wib }}</div>
+      <div class="stat-sub">Zona waktu Asia/Jakarta</div>
+    </div>
+    <div class="stat-icon warning">
+      <i data-lucide="clock"></i>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div>
+      <div class="stat-label">Status ESP32-CAM</div>
+      <div id="stat-device-status" class="stat-value">{{ 'Online' if device and device.is_online else 'Offline' }}</div>
+      <div id="stat-device-sub" class="stat-sub">Heartbeat: {{ device.last_heartbeat_wib if device else '-' }}</div>
+    </div>
+    <div class="stat-icon {{ 'success' if device and device.is_online else 'danger' }}">
+      <i data-lucide="cpu"></i>
+    </div>
+  </div>
+</section>
+
+<!-- Panel Live Camera & Foto Pengunjung Terakhir -->
+<section class="dashboard-grid">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">
+        <i data-lucide="video"></i>
+        <span>Live Camera</span>
+      </h2>
+      <div style="display:flex;gap:8px;">
+        <button id="btn-dashboard-reconnect" type="button" class="btn btn-secondary btn-sm">
+          <i data-lucide="refresh-cw"></i>
+          <span>Reconnect</span>
+        </button>
+        <a href="{{ url_for('dashboard.live_camera') }}" class="btn btn-primary btn-sm">
+          <span>Buka Penuh</span>
+        </a>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="media-frame">
+        <img id="dashboard-live-img" data-stream-url="{{ device.stream_url if device else '' }}" alt="Live Camera ESP32-CAM">
+        <div id="dashboard-live-overlay" class="media-overlay-msg">
+          <i data-lucide="wifi-off"></i>
+          <span id="dashboard-live-overlay-msg">Menghubungkan ke stream kamera...</span>
+        </div>
+      </div>
+      <div class="media-meta">
+        <span><strong>Perangkat:</strong> {{ device.name if device else '-' }}</span>
+        <span><strong>Format:</strong> MJPEG QVGA (320×240)</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">
+        <i data-lucide="camera"></i>
+        <span>Foto Pengunjung Terakhir</span>
+      </h2>
+      <a href="{{ url_for('dashboard.history') }}" class="btn btn-secondary btn-sm">
+        <span>Lihat Semua</span>
+      </a>
+    </div>
+    <div id="latest-photo-container" class="card-body">
+      {% if stats.latest_photo %}
+      <div class="media-frame">
+        <img id="latest-visitor-img" data-photo-id="{{ stats.latest_photo.id }}" src="{{ stats.latest_photo.image_url }}" alt="Foto pengunjung terbaru">
+      </div>
+      <div class="media-meta">
+        <span><strong>Waktu:</strong> {{ stats.latest_photo.captured_at_wib }}</span>
+        <span><strong>Ukuran:</strong> {{ stats.latest_photo.file_size_formatted }}</span>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <i data-lucide="camera-off"></i>
+        <div>Belum ada foto pengunjung yang masuk.</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<!-- Grafik 7 Hari Terakhir -->
+<section class="card" style="margin-bottom: 24px;">
+  <div class="card-header">
+    <h2 class="card-title">
+      <i data-lucide="bar-chart-3"></i>
+      <span>Statistik Pengunjung 7 Hari Terakhir</span>
+    </h2>
+    <span class="form-help">Diperbarui otomatis setiap 2.5 detik</span>
+  </div>
+  <div class="card-body">
+    <div class="chart-container">
+      <canvas
+        id="visitors-chart"
+        data-labels='{{ stats.chart["labels"] | tojson }}'
+        data-values='{{ stats.chart["values"] | tojson }}'
+        data-latest-photo-id="{{ stats.latest_photo.id if stats.latest_photo else 0 }}"
+      ></canvas>
+    </div>
+  </div>
+</section>
+
+<!-- Riwayat Pengunjung Terbaru -->
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">
+      <i data-lucide="history"></i>
+      <span>Riwayat Pengunjung Terbaru</span>
+    </h2>
+    <a href="{{ url_for('dashboard.history') }}" class="btn btn-secondary btn-sm">
+      <span>Semua Riwayat</span>
+    </a>
+  </div>
+  <div class="card-body">
+    <div id="recent-visitors-grid" class="gallery-grid">
+      {% if stats.recent_photos %}
+        {% for photo in stats.recent_photos %}
+        <div class="photo-card">
+          <a href="{{ url_for('dashboard.history') }}" class="photo-thumb">
+            <img src="{{ photo.image_url }}" alt="Pengunjung {{ photo.captured_at_wib }}" loading="lazy">
+          </a>
+          <div class="photo-card-body">
+            <div class="photo-meta-title">{{ photo.captured_at_wib }}</div>
+            <div class="photo-meta-sub">{{ photo.device_id }} • {{ photo.file_size_formatted }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <i data-lucide="inbox"></i>
+          <div>Belum ada riwayat pengunjung.</div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/live.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

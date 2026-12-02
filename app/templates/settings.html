@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="dashboard-grid">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">
+        <i data-lucide="cpu"></i>
+        <span>Konfigurasi Perangkat ESP32-CAM</span>
+      </h2>
+    </div>
+    <div class="card-body">
+      <form id="device-settings-form">
+        <div class="form-group">
+          <label class="form-label" for="device-name-input">Nama Perangkat</label>
+          <input id="device-name-input" type="text" class="form-control" required value="{{ device.name if device else '' }}">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="device-id-input">Device ID</label>
+          <input id="device-id-input" type="text" class="form-control" required value="{{ device.device_id if device else '' }}">
+          <span class="form-help">Harus sama dengan header <code>X-Device-ID</code> yang dikirim ESP32-CAM.</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="device-stream-input">URL Live Streaming (MJPEG)</label>
+          <input id="device-stream-input" type="url" class="form-control" required value="{{ device.stream_url if device else '' }}">
+        </div>
+
+        <button id="btn-save-device-settings" type="submit" class="btn btn-primary">
+          <i data-lucide="save"></i>
+          <span>Simpan Perubahan</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">
+        <i data-lucide="activity"></i>
+        <span>Status &amp; Endpoint API Perangkat</span>
+      </h2>
+    </div>
+    <div class="card-body">
+      <div class="form-group">
+        <label class="form-label">Status Koneksi</label>
+        <div>
+          <span id="settings-device-status" class="status-pill {{ 'online' if device and device.is_online else 'offline' }}">
+            {{ 'Online' if device and device.is_online else 'Offline' }}
+          </span>
+        </div>
+        <span class="form-help">Perangkat dianggap offline jika tidak mengirim heartbeat &gt; {{ device.heartbeat_timeout_seconds if device else 90 }} detik.</span>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Waktu Heartbeat Terakhir</label>
+        <div id="settings-last-heartbeat" class="code-block">{{ device.last_heartbeat_wib if device else '-' }}</div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Endpoint Upload Foto (POST Raw JPEG)</label>
+        <div class="code-block">{{ api_base_url }}/api/upload</div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Endpoint Heartbeat (POST)</label>
+        <div class="code-block">{{ api_base_url }}/api/heartbeat</div>
+      </div>
+
+      <p class="form-help">
+        Autentikasi perangkat menggunakan header <code>X-API-Key</code> (sesuai konfigurasi <code>DEVICE_API_KEY</code> di file <code>.env</code>) dan <code>X-Device-ID</code>.
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% endblock %}

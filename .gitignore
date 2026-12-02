@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+venv/
+.venv/
+
+# Environment
+.env
+
+# Database & Uploaded Photos
+instance/
+storage/uploads/*
+!storage/uploads/.gitkeep
+
+# Testing & IDE
+.pytest_cache/
+.vscode/
+.idea/
+*.log
