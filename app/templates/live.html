@@ -5,20 +5,20 @@
   <div class="card-header">
     <h2 class="card-title">
       <i data-lucide="video"></i>
-      <span>Live Streaming ESP32-CAM (MJPEG)</span>
+      <span>Live Camera (Streaming Relay Server)</span>
     </h2>
     <div id="camera-status-badge" class="status-pill">
       <span class="status-dot"></span>
-      <span id="camera-status-text">Menghubungkan...</span>
+      <span id="camera-status-text">Connecting...</span>
     </div>
   </div>
 
   <div class="card-body">
     <div id="live-stream-container" class="media-frame" style="max-height: 540px;">
-      <img id="live-stream-img" alt="Live Streaming ESP32-CAM">
+      <img id="live-stream-img" alt="Live Streaming Smartbell">
       <div id="live-stream-overlay" class="media-overlay-msg">
         <i data-lucide="wifi-off"></i>
-        <div id="live-stream-overlay-msg">Menghubungkan ke stream ESP32-CAM...</div>
+        <div id="live-stream-overlay-msg">Menghubungkan ke streaming relay server...</div>
       </div>
     </div>
 
@@ -33,8 +33,8 @@
           <span>Fullscreen</span>
         </button>
       </div>
-      <div class="form-help">
-        Mode saat ini: Jaringan Lokal (LAN MJPEG) • Resolusi QVGA 320×240
+      <div id="live-frame-info" class="form-help">
+        Relay server: memeriksa status...
       </div>
     </div>
   </div>
@@ -43,34 +43,18 @@
 <div class="card">
   <div class="card-header">
     <h2 class="card-title">
-      <i data-lucide="sliders-horizontal"></i>
-      <span>Konfigurasi URL Kamera</span>
+      <i data-lucide="server"></i>
+      <span>Informasi Streaming Relay Server</span>
     </h2>
   </div>
   <div class="card-body">
     <div class="form-group">
-      <label class="form-label" for="live-url-input">URL Live Streaming MJPEG</label>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <input
-          id="live-url-input"
-          type="url"
-          class="form-control"
-          style="flex:1;min-width:240px;"
-          value="{{ device.stream_url if device else '' }}"
-          placeholder="http://192.168.1.50:81/stream"
-        >
-        <button
-          id="btn-save-stream-url"
-          type="button"
-          class="btn btn-primary"
-          data-device-name="{{ device.name if device else 'Smartbell' }}"
-          data-device-id="{{ device.device_id if device else 'smartbell-001' }}"
-        >
-          <i data-lucide="save"></i>
-          <span>Simpan &amp; Terapkan</span>
-        </button>
-      </div>
-      <span class="form-help">Pastikan komputer/smartphone terhubung ke jaringan Wi-Fi yang sama dengan ESP32-CAM.</span>
+      <label class="form-label">Alamat Streaming Relay Server (<code>LIVE_SERVER_URL</code>)</label>
+      <div class="code-block">{{ device.live_server_url if device else '-' }}</div>
+      <span class="form-help">
+        Dikonfigurasi melalui environment variable <code>LIVE_SERVER_URL</code> pada file <code>.env</code>.
+        Stream MJPEG dimuat langsung dari relay server menggunakan token akses sementara HMAC-SHA256.
+      </span>
     </div>
   </div>
 </div>

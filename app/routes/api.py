@@ -10,6 +10,7 @@ from app.services.device_service import (
     record_heartbeat,
     update_device_settings,
 )
+from app.services.live_service import get_live_stream_config
 from app.services.photo_service import (
     delete_photo_by_id,
     get_dashboard_statistics,
@@ -160,7 +161,7 @@ def api_update_device_settings():
         updated = update_device_settings(
             name=str(name),
             device_id=str(device_id),
-            stream_url=str(stream_url),
+            stream_url=str(stream_url) if stream_url else None,
         )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
@@ -171,6 +172,13 @@ def api_update_device_settings():
             "device": updated,
         }
     )
+
+
+@api_bp.route("/live/token", methods=["GET"])
+@login_required
+def api_live_token():
+    """Menerbitkan token akses streaming sementara (HMAC-SHA256) untuk admin terautentikasi."""
+    return jsonify(get_live_stream_config())
 
 
 @api_bp.route("/storage", methods=["GET"])

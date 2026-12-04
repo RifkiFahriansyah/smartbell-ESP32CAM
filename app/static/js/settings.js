@@ -4,7 +4,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const nameInput = document.getElementById("device-name-input");
   const idInput = document.getElementById("device-id-input");
-  const streamInput = document.getElementById("device-stream-input");
   const saveBtn = document.getElementById("btn-save-device-settings");
 
   settingsForm.addEventListener("submit", async (e) => {
@@ -17,7 +16,6 @@ document.addEventListener("DOMContentLoaded", () => {
         body: JSON.stringify({
           name: nameInput ? nameInput.value : "",
           device_id: idInput ? idInput.value : "",
-          stream_url: streamInput ? streamInput.value : "",
         }),
       });
       window.Smartbell.showToast(res.message || "Pengaturan perangkat disimpan.", "success");

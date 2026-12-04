@@ -26,9 +26,12 @@ class Config:
     DEVICE_ID = os.environ.get("DEVICE_ID", "smartbell-001")
     DEVICE_NAME = os.environ.get("DEVICE_NAME", "Smartbell Pintu Utama")
     DEVICE_API_KEY = os.environ.get("DEVICE_API_KEY", "dev-smartbell-api-key")
-    DEFAULT_STREAM_URL = os.environ.get(
-        "DEFAULT_STREAM_URL", "http://192.168.1.50:81/stream"
-    )
+
+    # Konfigurasi Streaming Relay Server (smartbell-live)
+    LIVE_SERVER_URL = os.environ.get("LIVE_SERVER_URL", "http://localhost:5001").rstrip("/")
+    LIVE_SERVER_SECRET = os.environ.get("LIVE_SERVER_SECRET", "change_this_secret")
+    LIVE_TOKEN_TTL_SECONDS = int(os.environ.get("LIVE_TOKEN_TTL_SECONDS", 120))
+    DEFAULT_STREAM_URL = LIVE_SERVER_URL
 
     # Admin default (untuk inisialisasi pertama kali)
     ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
@@ -58,3 +61,6 @@ class TestConfig(Config):
     DEVICE_API_KEY = "test-device-api-key"
     ADMIN_USERNAME = "testadmin"
     ADMIN_PASSWORD = "testpassword123"
+    LIVE_SERVER_URL = "http://localhost:5001"
+    LIVE_SERVER_SECRET = "test_live_server_secret"
+    LIVE_TOKEN_TTL_SECONDS = 120

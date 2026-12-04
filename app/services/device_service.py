@@ -35,7 +35,8 @@ def serialize_device(row) -> dict:
         "id": row["id"],
         "device_id": row["device_id"],
         "name": row["name"],
-        "stream_url": row["stream_url"],
+        "stream_url": current_app.config.get("LIVE_SERVER_URL", row["stream_url"]).rstrip("/"),
+        "live_server_url": current_app.config.get("LIVE_SERVER_URL", row["stream_url"]).rstrip("/"),
         "last_heartbeat": last_hb_iso,
         "last_heartbeat_wib": format_wib(last_hb_iso) if last_hb_iso else "Belum ada heartbeat",
         "seconds_since_heartbeat": seconds_since_heartbeat,
@@ -75,11 +76,10 @@ def validate_stream_url(url: str) -> str:
     return clean_url
 
 
-def update_device_settings(name: str, device_id: str, stream_url: str) -> dict:
-    """Memperbarui nama perangkat, device_id, dan URL live streaming."""
+def update_device_settings(name: str, device_id: str, stream_url: Optional[str] = None) -> dict:
+    """Memperbarui nama perangkat dan device_id (serta stream_url opsional)."""
     clean_name = name.strip()
     clean_device_id = device_id.strip()
-    clean_stream_url = validate_stream_url(stream_url)
 
     if not clean_name:
         raise ValueError("Nama perangkat tidak boleh kosong.")
@@ -92,6 +92,12 @@ def update_device_settings(name: str, device_id: str, stream_url: str) -> dict:
     current = get_primary_device()
     if current is None:
         raise ValueError("Data perangkat tidak ditemukan.")
+
+    clean_stream_url = (
+        validate_stream_url(stream_url)
+        if stream_url and stream_url.strip()
+        else current["live_server_url"]
+    )
 
     now = utc_now_iso()
     db.execute(

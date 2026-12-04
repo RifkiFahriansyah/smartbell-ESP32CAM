@@ -19,12 +19,13 @@
         <div class="form-group">
           <label class="form-label" for="device-id-input">Device ID</label>
           <input id="device-id-input" type="text" class="form-control" required value="{{ device.device_id if device else '' }}">
-          <span class="form-help">Harus sama dengan header <code>X-Device-ID</code> yang dikirim ESP32-CAM.</span>
+          <span class="form-help">Harus sama dengan header <code>X-Device-ID</code> yang dikirim ESP32-CAM dan payload token streaming.</span>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="device-stream-input">URL Live Streaming (MJPEG)</label>
-          <input id="device-stream-input" type="url" class="form-control" required value="{{ device.stream_url if device else '' }}">
+          <label class="form-label">Alamat Streaming Relay Server</label>
+          <div class="code-block">{{ device.live_server_url if device else '-' }}</div>
+          <span class="form-help">Diatur melalui variabel <code>LIVE_SERVER_URL</code> di file <code>.env</code> tanpa mengubah kode.</span>
         </div>
 
         <button id="btn-save-device-settings" type="submit" class="btn btn-primary">

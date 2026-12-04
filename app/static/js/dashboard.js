@@ -78,16 +78,26 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Inisialisasi mini live camera di dashboard
+  // Inisialisasi mini live camera di dashboard melalui LiveRelayClient
   const miniStreamImg = document.getElementById("dashboard-live-img");
   const miniOverlay = document.getElementById("dashboard-live-overlay");
   const miniOverlayMsg = document.getElementById("dashboard-live-overlay-msg");
-  if (miniStreamImg && window.LiveStreamAdapter) {
-    const miniAdapter = new window.LiveStreamAdapter({
+  const miniStatusText = document.getElementById("dashboard-live-status");
+  if (miniStreamImg && window.LiveRelayClient) {
+    const miniClient = new window.LiveRelayClient({
       imgEl: miniStreamImg,
       onStatusChange: (state, msg) => {
+        if (miniStatusText) {
+          const labels = {
+            online: "Online",
+            offline: "Offline",
+            connecting: "Connecting...",
+            reconnecting: "Reconnecting...",
+          };
+          miniStatusText.textContent = labels[state] || "Offline";
+        }
         if (!miniOverlay || !miniOverlayMsg) return;
-        if (state === "connected") {
+        if (state === "online") {
           miniOverlay.style.display = "none";
         } else {
           miniOverlay.style.display = "flex";
@@ -95,12 +105,10 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       },
     });
-    if (miniStreamImg.dataset.streamUrl) {
-      miniAdapter.connect(miniStreamImg.dataset.streamUrl);
-    }
+    miniClient.connect(false);
     const miniReconnect = document.getElementById("btn-dashboard-reconnect");
     if (miniReconnect) {
-      miniReconnect.addEventListener("click", () => miniAdapter.reconnect());
+      miniReconnect.addEventListener("click", () => miniClient.reconnect());
     }
   }
 

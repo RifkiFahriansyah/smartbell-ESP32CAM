@@ -72,15 +72,15 @@
     </div>
     <div class="card-body">
       <div class="media-frame">
-        <img id="dashboard-live-img" data-stream-url="{{ device.stream_url if device else '' }}" alt="Live Camera ESP32-CAM">
+        <img id="dashboard-live-img" alt="Live Camera Smartbell">
         <div id="dashboard-live-overlay" class="media-overlay-msg">
           <i data-lucide="wifi-off"></i>
-          <span id="dashboard-live-overlay-msg">Menghubungkan ke stream kamera...</span>
+          <span id="dashboard-live-overlay-msg">Menghubungkan ke streaming relay server...</span>
         </div>
       </div>
       <div class="media-meta">
         <span><strong>Perangkat:</strong> {{ device.name if device else '-' }}</span>
-        <span><strong>Format:</strong> MJPEG QVGA (320×240)</span>
+        <span><strong>Status Stream:</strong> <span id="dashboard-live-status">Connecting...</span></span>
       </div>
     </div>
   </div>

@@ -8,18 +8,22 @@ Website dashboard monitoring pengunjung berbasis **Python Flask**, **SQLite**, *
 
 ### Arsitektur Sistem
 
-Sistem terdiri dari tiga komponen utama:
+Sistem terdiri dari empat komponen utama:
 1. **Perangkat IoT (ESP32-CAM)**:
    - Push button pada `GPIO12`, buzzer pada `GPIO13` (berbunyi 3 detik saat ditekan).
    - Mengambil foto QVGA (`320×240`) RGB565 lalu dikonversi ke JPEG (`frame2jpg()`).
-   - Mengirimkan foto raw binary JPEG ke server melalui `POST /api/upload` dan heartbeat berkala setiap 30 detik melalui `POST /api/heartbeat`.
-   - Menyediakan stream video MJPEG pada jaringan lokal (LAN).
-2. **Web Server & REST API (Python Flask)**:
+   - Mengirimkan foto raw binary JPEG ke server utama melalui `POST /api/upload` dan heartbeat berkala setiap 30 detik melalui `POST /api/heartbeat`.
+   - Mengirim frame live camera melalui **Secure WebSocket (WSS)** ke **Streaming Relay Server (`smartbell-live`)**.
+2. **Web Server & REST API (Python Flask — Port 5000)**:
    - Memvalidasi API Key (`X-API-Key`) dan `X-Device-ID` dari ESP32-CAM.
    - Menyimpan file JPEG secara aman ke folder `storage/uploads/` (tidak dapat diakses publik tanpa login).
    - Menyimpan metadata foto, data perangkat, admin, pengaturan auto-delete, dan log pembersihan pada SQLite (`instance/smartbell.db`) dengan timestamp UTC yang ditampilkan dalam zona waktu `Asia/Jakarta` (WIB).
+   - Menerbitkan token akses streaming sementara bertanda tangan **HMAC-SHA256** (`GET /api/live/token`) hanya setelah administrator berhasil login.
    - Menyajikan dashboard interaktif dengan pembaruan otomatis (polling Fetch API setiap 2,5 detik) serta proteksi session + CSRF untuk administrator.
-3. **Background Scheduler (`scheduler.py`)**:
+3. **Streaming Relay Server (`smartbell-live` — Project Terpisah)**:
+   - Menerima frame dari ESP32-CAM melalui WSS dan menyajikannya sebagai MJPEG stream melalui HTTPS/HTTP (`GET /stream?token=...`), status kamera (`GET /status?token=...`), dan health check (`GET /health`).
+   - Browser administrator memuat MJPEG stream langsung dari relay server menggunakan `<img>` tanpa melewati Flask.
+4. **Background Scheduler (`scheduler.py`)**:
    - Berjalan terpisah dari web server menggunakan `APScheduler`.
    - Mengecek dan menghapus foto kedaluwarsa beserta metadata SQLite saat pertama kali dijalankan dan setiap pukul `00:00 WIB`.
 
@@ -106,7 +110,9 @@ Variabel penting di dalam `.env`:
 - `SECRET_KEY`: Kunci rahasia Flask untuk menandatangani cookie session (isi dengan string acak yang panjang).
 - `DEVICE_ID`: ID perangkat ESP32-CAM default (misalnya `smartbell-001`).
 - `DEVICE_API_KEY`: API Key rahasia yang harus dikirim ESP32-CAM pada header `X-API-Key`.
-- `DEFAULT_STREAM_URL`: URL MJPEG stream ESP32-CAM di jaringan lokal (misalnya `http://192.168.1.50:81/stream`).
+- `LIVE_SERVER_URL`: Alamat Streaming Relay Server `smartbell-live` (misalnya `http://localhost:5001` untuk lokal atau `https://live.domainanda.com` untuk produksi).
+- `LIVE_SERVER_SECRET`: Secret bersama antara Flask dan `smartbell-live` untuk menandatangani token akses streaming HMAC-SHA256 (jangan pernah diekspos ke frontend).
+- `LIVE_TOKEN_TTL_SECONDS`: Masa berlaku token streaming dalam detik (default `120`).
 - `ADMIN_USERNAME` & `ADMIN_PASSWORD`: Akun admin awal yang otomatis dibuat jika database masih kosong.
 
 ---
@@ -208,11 +214,15 @@ pytest -v
 
 ---
 
-## 9. Cara Kerja Live Streaming
+## 9. Cara Kerja Live Streaming (Relay Server + Token HMAC-SHA256)
 
-- Halaman **Live Camera** (`/live`) dan panel mini pada **Dashboard** menggunakan kelas `LiveStreamAdapter` di `app/static/js/live.js`.
-- Secara default, adapter memuat URL MJPEG stream langsung dari alamat IP lokal ESP32-CAM (contoh: `http://192.168.1.50:81/stream`).
-- Karena logika stream terisolasi di dalam `LiveStreamAdapter`, mekanisme ini mudah diperluas di masa depan untuk akses jarak jauh (misalnya menggunakan tunnel, WebSocket relay, atau Cloudflare Tunnel) tanpa mengubah kode UI.
+- Halaman **Live Camera** (`/live`) dan panel mini pada **Dashboard** menggunakan kelas `LiveRelayClient` di `app/static/js/live.js`.
+- Setelah administrator login, frontend meminta token akses sementara ke `GET /api/live/token` di Flask.
+- Flask menandatangani token menggunakan `LIVE_SERVER_SECRET` (HMAC-SHA256) dengan format:
+  `base64url({"device_id": ..., "scope": "stream", "exp": ...}).base64url(HMAC_SHA256)` (tanpa padding `=`).
+- Frontend memuat `<img src="{LIVE_SERVER_URL}/stream?token=...">` langsung dari relay server `smartbell-live` (tanpa meneruskan video melalui Flask), serta memantau `GET /health` dan `GET /status?token=...`.
+- Token diperbarui otomatis sebelum masa berlakunya habis, dan koneksi akan melakukan *auto-reconnect* apabila stream terputus.
+- Jika streaming relay server belum aktif, halaman tetap berjalan normal dan menampilkan status **Offline**.
 
 ---
 

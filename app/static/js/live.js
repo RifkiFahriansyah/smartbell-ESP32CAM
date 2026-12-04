@@ -1,33 +1,53 @@
 /**
- * Adapter terisolasi untuk pengelolaan Live Streaming Kamera ESP32-CAM.
- * Tahap awal menggunakan MJPEG langsung di jaringan lokal.
- * Dapat diperluas di masa depan untuk akses jarak jauh (mis. WebSocket/Relay/WebRTC)
- * tanpa mengubah logika UI utama.
+ * Client Live Camera terintegrasi dengan Streaming Relay Server (smartbell-live).
+ * - Mengambil token sementara HMAC-SHA256 dari backend Flask (/api/live/token).
+ * - Menampilkan MJPEG stream langsung dari relay server melalui elemen <img>.
+ * - Memantau /health dan /status?token=... secara berkala (CORS-ready).
+ * - Mendukung pembaruan token otomatis, auto-reconnect, dan status online/offline/connecting/reconnecting.
  */
-class LiveStreamAdapter {
-  constructor({ imgEl, onStatusChange }) {
+class LiveRelayClient {
+  constructor({ imgEl, onStatusChange, onFrameInfo }) {
     this.imgEl = imgEl;
     this.onStatusChange = onStatusChange || (() => {});
-    this.currentUrl = "";
+    this.onFrameInfo = onFrameInfo || (() => {});
+
+    this.liveServerUrl = "";
+    this.token = "";
+    this.ttlSeconds = 120;
+    this.state = "connecting";
+
     this.connectTimeoutId = null;
-    this.bindEvents();
+    this.reconnectTimerId = null;
+    this.tokenRefreshTimerId = null;
+    this.statusPollTimerId = null;
+    this.isStopped = false;
+
+    this.bindImgEvents();
   }
 
-  bindEvents() {
+  bindImgEvents() {
     if (!this.imgEl) return;
 
     this.imgEl.addEventListener("load", () => {
       this.clearConnectTimeout();
-      this.onStatusChange("connected", "Terhubung ke stream kamera MJPEG.");
+      this.clearReconnectTimer();
+      this.setState("online", "Live stream terhubung ke streaming relay server.");
     });
 
     this.imgEl.addEventListener("error", () => {
       this.clearConnectTimeout();
-      this.onStatusChange(
-        "disconnected",
-        "Kamera tidak terhubung. Pastikan ESP32-CAM aktif dan berada pada jaringan yang sama."
+      if (this.isStopped) return;
+      this.setState(
+        "reconnecting",
+        "Koneksi stream terputus. Mencoba menghubungkan ulang secara otomatis..."
       );
+      this.scheduleReconnect();
     });
+  }
+
+  setState(state, message) {
+    this.state = state;
+    this.onStatusChange(state, message);
   }
 
   clearConnectTimeout() {
@@ -37,47 +57,192 @@ class LiveStreamAdapter {
     }
   }
 
-  connect(streamUrl) {
-    if (!this.imgEl || !streamUrl) {
-      this.onStatusChange("disconnected", "URL kamera belum dikonfigurasi.");
+  clearReconnectTimer() {
+    if (this.reconnectTimerId) {
+      clearTimeout(this.reconnectTimerId);
+      this.reconnectTimerId = null;
+    }
+  }
+
+  clearTokenRefreshTimer() {
+    if (this.tokenRefreshTimerId) {
+      clearTimeout(this.tokenRefreshTimerId);
+      this.tokenRefreshTimerId = null;
+    }
+  }
+
+  async fetchToken() {
+    const data = await window.Smartbell.apiFetch("/api/live/token");
+    this.liveServerUrl = (data.live_server_url || "").replace(/\/+$/, "");
+    this.token = data.token || "";
+    this.ttlSeconds = Number(data.ttl_seconds || 120);
+    this.scheduleTokenRefresh();
+    return data;
+  }
+
+  scheduleTokenRefresh() {
+    this.clearTokenRefreshTimer();
+    // Perbarui token sebelum masa berlaku habis (minimal setiap 15 detik, idealnya TTL - 20s)
+    const refreshDelayMs = Math.max(15000, (this.ttlSeconds - 20) * 1000);
+    this.tokenRefreshTimerId = setTimeout(async () => {
+      if (this.isStopped) return;
+      try {
+        await this.fetchToken();
+        if (this.imgEl && this.state === "online") {
+          this.applyStreamSrc();
+        }
+      } catch (_) {
+        // Jika gagal memperbarui token, biarkan siklus reconnect menangani
+      }
+    }, refreshDelayMs);
+  }
+
+  applyStreamSrc() {
+    if (!this.imgEl || !this.liveServerUrl || !this.token) return;
+    const streamUrl = `${this.liveServerUrl}/stream?token=${encodeURIComponent(this.token)}`;
+    this.imgEl.removeAttribute("src");
+    setTimeout(() => {
+      if (!this.isStopped && this.imgEl) {
+        this.imgEl.src = streamUrl;
+      }
+    }, 80);
+  }
+
+  scheduleReconnect(delayMs = 4000) {
+    if (this.isStopped || this.reconnectTimerId) return;
+    this.reconnectTimerId = setTimeout(() => {
+      this.reconnectTimerId = null;
+      if (!this.isStopped) {
+        this.connect(true);
+      }
+    }, delayMs);
+  }
+
+  async checkRelayHealthAndStatus() {
+    if (!this.liveServerUrl) return;
+
+    try {
+      const healthRes = await fetch(`${this.liveServerUrl}/health`, {
+        method: "GET",
+        mode: "cors",
+        cache: "no-store",
+      });
+
+      if (!healthRes.ok) {
+        this.onFrameInfo(null, false);
+        if (this.state !== "reconnecting") {
+          this.setState("offline", "Streaming relay server sedang tidak sehat.");
+        }
+        return;
+      }
+    } catch (_) {
+      this.onFrameInfo(null, false);
+      if (this.state === "connecting" || this.state === "online") {
+        this.setState(
+          "offline",
+          "Streaming relay server belum tersedia. Pastikan service smartbell-live berjalan."
+        );
+      }
       return;
     }
 
-    this.currentUrl = streamUrl.trim();
-    this.clearConnectTimeout();
-    this.onStatusChange("connecting", "Menghubungkan ke stream ESP32-CAM...");
+    if (!this.token) return;
 
-    // Kosongkan src sebentar lalu set URL asli tanpa query string tambahan
-    // agar kompatibel dengan firmware ESP32-CAM yang mencocokkan path "/stream" secara persis
-    this.imgEl.removeAttribute("src");
-    setTimeout(() => {
-      this.imgEl.src = this.currentUrl;
-    }, 100);
+    try {
+      const statusRes = await fetch(
+        `${this.liveServerUrl}/status?token=${encodeURIComponent(this.token)}`,
+        {
+          method: "GET",
+          mode: "cors",
+          cache: "no-store",
+        }
+      );
+
+      if (statusRes.status === 401 || statusRes.status === 403) {
+        await this.fetchToken();
+        return;
+      }
+
+      if (statusRes.ok) {
+        const statusData = await statusRes.json().catch(() => ({}));
+        this.onFrameInfo(statusData, true);
+        if (statusData.camera_online === false && this.state !== "reconnecting") {
+          this.setState("offline", "ESP32-CAM belum terhubung ke streaming relay server.");
+        }
+      }
+    } catch (_) {
+      this.onFrameInfo(null, false);
+    }
+  }
+
+  async connect(isReconnect = false) {
+    this.isStopped = false;
+    this.clearConnectTimeout();
+    this.clearReconnectTimer();
+
+    this.setState(
+      isReconnect ? "reconnecting" : "connecting",
+      isReconnect
+        ? "Menghubungkan ulang ke streaming relay server..."
+        : "Menghubungkan ke streaming relay server..."
+    );
+
+    try {
+      await this.fetchToken();
+    } catch (err) {
+      this.setState("offline", err.message || "Gagal mengambil token streaming.");
+      this.scheduleReconnect(5000);
+      return;
+    }
+
+    if (!this.liveServerUrl) {
+      this.setState("offline", "Alamat LIVE_SERVER_URL belum dikonfigurasi.");
+      return;
+    }
+
+    this.applyStreamSrc();
 
     this.connectTimeoutId = setTimeout(() => {
-      if (!this.imgEl.complete || this.imgEl.naturalWidth === 0) {
-        this.onStatusChange(
-          "disconnected",
-          "Waktu koneksi habis. Periksa alamat IP/port stream ESP32-CAM."
+      if (this.imgEl && (!this.imgEl.complete || this.imgEl.naturalWidth === 0)) {
+        this.setState(
+          "reconnecting",
+          "Streaming belum merespons. Mencoba menghubungkan ulang..."
         );
+        this.scheduleReconnect(4000);
       }
     }, 8000);
+
+    if (!this.statusPollTimerId) {
+      this.checkRelayHealthAndStatus();
+      this.statusPollTimerId = setInterval(() => {
+        if (!this.isStopped) {
+          this.checkRelayHealthAndStatus();
+        }
+      }, 3000);
+    }
   }
 
   reconnect() {
-    this.connect(this.currentUrl);
+    this.connect(true);
   }
 
-  disconnect() {
+  stop() {
+    this.isStopped = true;
     this.clearConnectTimeout();
+    this.clearReconnectTimer();
+    this.clearTokenRefreshTimer();
+    if (this.statusPollTimerId) {
+      clearInterval(this.statusPollTimerId);
+      this.statusPollTimerId = null;
+    }
     if (this.imgEl) {
       this.imgEl.removeAttribute("src");
     }
-    this.onStatusChange("disconnected", "Stream dihentikan.");
+    this.setState("offline", "Stream dihentikan.");
   }
 }
 
-window.LiveStreamAdapter = LiveStreamAdapter;
+window.LiveRelayClient = LiveRelayClient;
 
 document.addEventListener("DOMContentLoaded", () => {
   const streamImg = document.getElementById("live-stream-img");
@@ -87,28 +252,29 @@ document.addEventListener("DOMContentLoaded", () => {
   const overlayMsg = document.getElementById("live-stream-overlay-msg");
   const statusBadge = document.getElementById("camera-status-badge");
   const statusText = document.getElementById("camera-status-text");
-  const urlInput = document.getElementById("live-url-input");
+  const frameInfoEl = document.getElementById("live-frame-info");
   const reconnectBtn = document.getElementById("btn-reconnect-stream");
   const fullscreenBtn = document.getElementById("btn-fullscreen-stream");
-  const saveUrlBtn = document.getElementById("btn-save-stream-url");
   const streamContainer = document.getElementById("live-stream-container");
 
   function setStatus(state, message) {
     if (statusBadge && statusText) {
       statusBadge.classList.remove("online", "offline");
-      if (state === "connected") {
+      if (state === "online") {
         statusBadge.classList.add("online");
-        statusText.textContent = "Kamera Terhubung";
+        statusText.textContent = "Online";
       } else if (state === "connecting") {
-        statusText.textContent = "Menghubungkan...";
+        statusText.textContent = "Connecting...";
+      } else if (state === "reconnecting") {
+        statusText.textContent = "Reconnecting...";
       } else {
         statusBadge.classList.add("offline");
-        statusText.textContent = "Kamera Tidak Terhubung";
+        statusText.textContent = "Offline";
       }
     }
 
     if (overlay && overlayMsg) {
-      if (state === "connected") {
+      if (state === "online") {
         overlay.style.display = "none";
       } else {
         overlay.style.display = "flex";
@@ -117,20 +283,36 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  const adapter = new LiveStreamAdapter({
+  function updateFrameInfo(statusData, relayHealthy) {
+    if (!frameInfoEl) return;
+    if (!relayHealthy || !statusData) {
+      frameInfoEl.textContent = "Relay server: belum terjangkau";
+      return;
+    }
+    const parts = ["Relay server: aktif"];
+    if (typeof statusData.fps !== "undefined") {
+      parts.push(`FPS: ${statusData.fps}`);
+    }
+    if (typeof statusData.frames_received !== "undefined") {
+      parts.push(`Frame: ${statusData.frames_received}`);
+    } else if (typeof statusData.frame_count !== "undefined") {
+      parts.push(`Frame: ${statusData.frame_count}`);
+    }
+    frameInfoEl.textContent = parts.join(" • ");
+  }
+
+  const client = new LiveRelayClient({
     imgEl: streamImg,
     onStatusChange: setStatus,
+    onFrameInfo: updateFrameInfo,
   });
 
-  if (urlInput && urlInput.value) {
-    adapter.connect(urlInput.value);
-  }
+  client.connect(false);
 
   if (reconnectBtn) {
     reconnectBtn.addEventListener("click", () => {
-      const url = urlInput ? urlInput.value.trim() : "";
-      adapter.connect(url);
-      window.Smartbell.showToast("Menghubungkan ulang ke kamera...", "info");
+      client.reconnect();
+      window.Smartbell.showToast("Menghubungkan ulang ke streaming relay server...", "info");
     });
   }
 
@@ -146,32 +328,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  if (saveUrlBtn && urlInput) {
-    saveUrlBtn.addEventListener("click", async () => {
-      const newUrl = urlInput.value.trim();
-      const deviceName = saveUrlBtn.dataset.deviceName || "Smartbell";
-      const deviceId = saveUrlBtn.dataset.deviceId || "smartbell-001";
-      saveUrlBtn.disabled = true;
-      try {
-        await window.Smartbell.apiFetch("/api/device/settings", {
-          method: "PUT",
-          body: JSON.stringify({
-            name: deviceName,
-            device_id: deviceId,
-            stream_url: newUrl,
-          }),
-        });
-        adapter.connect(newUrl);
-        window.Smartbell.showToast("URL kamera berhasil disimpan dan diterapkan.", "success");
-      } catch (err) {
-        window.Smartbell.showToast(err.message, "error");
-      } finally {
-        saveUrlBtn.disabled = false;
-      }
-    });
-  }
-
-  // Polling status perangkat setiap 3 detik
+  // Polling status perangkat ESP32-CAM (heartbeat) di header setiap 3 detik
   setInterval(async () => {
     try {
       const data = await window.Smartbell.apiFetch("/api/device/status");

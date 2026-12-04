@@ -1,4 +1,9 @@
+import base64
+import hashlib
+import hmac
+import json
 import sqlite3
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -258,3 +263,45 @@ def test_auto_delete_expired_photos(app, client):
     photos_list = client.get("/api/photos").get_json()
     assert photos_list["pagination"]["total_items"] == 1
     assert photos_list["items"][0]["id"] == fresh_photo["id"]
+
+
+def test_live_stream_token_generation_and_auth(client):
+    """Menguji endpoint /api/live/token hanya untuk admin dan format token HMAC-SHA256 sesuai spesifikasi."""
+    # Tidak boleh diakses tanpa login
+    unauth = client.get("/api/live/token")
+    assert unauth.status_code == 401
+
+    login_as_admin(client)
+    resp = client.get("/api/live/token")
+    assert resp.status_code == 200
+
+    data = resp.get_json()
+    assert data["live_server_url"] == TestConfig.LIVE_SERVER_URL
+    assert data["device_id"] == TestConfig.DEVICE_ID
+    assert "LIVE_SERVER_SECRET" not in json.dumps(data)
+    assert TestConfig.LIVE_SERVER_SECRET not in json.dumps(data)
+    assert TestConfig.DEVICE_API_KEY not in json.dumps(data)
+
+    token = data["token"]
+    assert "." in token
+    payload_b64, sig_b64 = token.split(".", 1)
+    assert "=" not in payload_b64
+    assert "=" not in sig_b64
+
+    # Verifikasi signature HMAC-SHA256 terhadap payload_b64
+    expected_sig = base64.urlsafe_b64encode(
+        hmac.new(
+            TestConfig.LIVE_SERVER_SECRET.encode("utf-8"),
+            payload_b64.encode("ascii"),
+            hashlib.sha256,
+        ).digest()
+    ).rstrip(b"=").decode("ascii")
+    assert hmac.compare_digest(sig_b64, expected_sig)
+
+    # Verifikasi isi payload JSON
+    padded_payload = payload_b64 + "=" * (-len(payload_b64) % 4)
+    payload = json.loads(base64.urlsafe_b64decode(padded_payload).decode("utf-8"))
+    assert payload["device_id"] == TestConfig.DEVICE_ID
+    assert payload["scope"] == "stream"
+    assert isinstance(payload["exp"], int)
+    assert payload["exp"] > int(time.time())
